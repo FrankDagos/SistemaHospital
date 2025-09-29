@@ -28,11 +28,14 @@ public class Main {
             List<Medico> medicos = crearMedicos(hospital);
             List<Paciente> pacientes = registrarPacientes(hospital);
 
+            // 2.1) Mostrar nombres del hospital, departamentos, médicos, salas y pacientes
+            mostrarDatosHospitalDetallado(hospital);
+
             // 3) Programar citas médicas (válidas) con CitaManager
             CitaManager citaManager = new CitaManager();
             programarCitas(citaManager, medicos, pacientes, hospital);
 
-            // 4) Mostrar información base del sistema
+            // 4) Mostrar información base del sistema (incluye médico/sala por cita)
             mostrarInformacionCompleta(hospital, citaManager);
 
             // 5) Prueba de persistencia CSV (guardar y volver a cargar)
@@ -86,12 +89,10 @@ public class Main {
     }
 
     private static void crearSalas(Departamento cardio, Departamento pedia, Departamento trauma) {
-        // Cardiología
+        // Usamos el método del Departamento para mantener la relación
         Sala s1 = cardio.crearSala("CARD-201", "Consultorio");
         Sala s2 = cardio.crearSala("CARD-202", "Quirófano");
-        // Pediatría
         Sala s3 = pedia.crearSala("PED-401", "Consultorio");
-        // Traumatología
         Sala s4 = trauma.crearSala("TRA-701", "Emergencias");
 
         repoSalas.save(s1);
@@ -99,7 +100,6 @@ public class Main {
         repoSalas.save(s3);
         repoSalas.save(s4);
     }
-
 
     private static List<Medico> crearMedicos(Hospital hospital) {
         System.out.println("Registrando médicos especialistas...");
@@ -191,8 +191,8 @@ public class Main {
     private static void programarCitas(CitaManager cm, List<Medico> medicos, List<Paciente> pacientes, Hospital hospital) throws CitaException {
         System.out.println("Programando citas médicas...");
 
-        // DEBUG opcional (ver abajo)
-        verificarSalasPorDepartamento(hospital);
+        // (Opcional) debug de salas por departamento
+        // verificarSalasPorDepartamento(hospital);
 
         Sala salaCardio = obtenerSalaPorEspecialidad(hospital, EspecialidadMedica.CARDIOLOGIA);
         if (salaCardio == null) throw new IllegalStateException("No hay sala asignada para CARDIOLOGIA");
@@ -236,17 +236,6 @@ public class Main {
         System.out.println("Citas programadas y almacenadas en InMemoryRepository.\n");
     }
 
-
-
-    private static Map<EspecialidadMedica, Sala> obtenerSalasPorEspecialidad(Hospital hospital) {
-        Map<EspecialidadMedica, Sala> map = new HashMap<>();
-        for (Departamento d : hospital.getDepartamentos()) {
-            d.getSalas().stream().findFirst().ifPresent(s -> map.putIfAbsent(d.getEspecialidad(), s));
-        }
-        return map;
-    }
-
-
     private static Medico obtenerMedicoPorEspecialidad(List<Medico> medicos, EspecialidadMedica esp) {
         return medicos.stream()
                 .filter(m -> m.getEspecialidad() == esp)
@@ -272,7 +261,6 @@ public class Main {
         }
         System.out.println("====================================");
     }
-
 
     // =================================
     // ===== PERSISTENCIA (CSV) ========
@@ -371,6 +359,52 @@ public class Main {
     // ===== REPORTES / LISTADOS =======
     // =================================
 
+    // NUEVO: mostrar datos completos del hospital, sus departamentos, médicos, salas y pacientes
+    private static void mostrarDatosHospitalDetallado(Hospital hospital) {
+        System.out.println("===== DATOS DEL HOSPITAL =====");
+        System.out.println("Nombre     : " + hospital.getNombre());
+        System.out.println("Dirección  : " + hospital.getDireccion());
+        System.out.println("Teléfono   : " + hospital.getTelefono());
+        System.out.println("Departamentos (" + hospital.getDepartamentos().size() + "):");
+
+        for (Departamento d : hospital.getDepartamentos()) {
+            System.out.println("  • " + d.getNombre() + " [" + d.getEspecialidad() + "]");
+            // Médicos del departamento
+            if (d.getMedicos().isEmpty()) {
+                System.out.println("     Médicos: (sin médicos asignados)");
+            } else {
+                System.out.println("     Médicos (" + d.getMedicos().size() + "):");
+                for (Medico m : d.getMedicos()) {
+                    System.out.println("       - " + m.getNombreCompleto()
+                            + " | DNI " + m.getDni()
+                            + " | Mat. " + m.getMatricula().getNumero()
+                            + " | Esp. " + m.getEspecialidad());
+                }
+            }
+            // Salas del departamento
+            if (d.getSalas().isEmpty()) {
+                System.out.println("     Salas: (sin salas registradas)");
+            } else {
+                System.out.println("     Salas (" + d.getSalas().size() + "):");
+                for (Sala s : d.getSalas()) {
+                    System.out.println("       - " + s.getNumero() + " (" + s.getTipo() + ")");
+                }
+            }
+        }
+
+        // Pacientes del hospital
+        System.out.println("\nPacientes (" + hospital.getPacientes().size() + "):");
+        for (Paciente p : hospital.getPacientes()) {
+            System.out.println("  - " + p.getNombreCompleto()
+                    + " | DNI " + p.getDni()
+                    + " | Tel. " + p.getTelefono()
+                    + " | Dir. " + p.getDireccion()
+                    + " | HC " + p.getHistoriaClinica().getNumeroHistoria());
+        }
+        System.out.println();
+    }
+
+    // Muestra citas por paciente, incluyendo el MÉDICO y la SALA asignados
     private static void mostrarInformacionCompleta(Hospital hospital, CitaManager cm) {
         System.out.println("===== INFORME INICIAL =====");
         System.out.println("Hospital: " + hospital.getNombre());
@@ -385,7 +419,13 @@ public class Main {
             if (!citas.isEmpty()) {
                 System.out.println("Citas de " + p.getNombreCompleto() + ":");
                 for (Cita c : citas) {
-                    System.out.println("  " + c);
+                    System.out.println("  " + c); // id, fecha, costo, estado, obs (sin paciente/medico/sala por @ToString)
+                    System.out.println("    Médico: " + c.getMedico().getNombreCompleto()
+                            + " (" + c.getMedico().getEspecialidad() + ") | Mat. "
+                            + c.getMedico().getMatricula().getNumero());
+                    System.out.println("    Sala: " + c.getSala().getNumero()
+                            + " - " + c.getSala().getTipo()
+                            + " | Depto: " + c.getSala().getDepartamento().getNombre());
                     if (c.getObservaciones() != null && !c.getObservaciones().isEmpty()) {
                         System.out.println("    Observaciones: " + c.getObservaciones());
                     }
